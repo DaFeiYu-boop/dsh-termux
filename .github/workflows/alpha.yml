@@ -8,14 +8,15 @@ on:
     # Every Monday 03:17 UTC — catch upstream drift before users do.
     - cron: '17 3 * * 1'
 
-concurrency:
-  group: channels-${{ github.ref }}-${{ matrix.channel }}
-  cancel-in-progress: true
-
 jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # concurrency lives on the job: the `matrix` context is not available in a
+    # workflow-level concurrency block, and referencing it there fails to start.
+    concurrency:
+      group: channels-${{ github.ref }}-${{ matrix.channel }}
+      cancel-in-progress: true
     # npm dist-tags diverge: measured 2026-12 alpha=0.3.0-alpha.1, next=0.3.0-rc.1,
     # latest=0.2.2-rc.5. Testing only one channel misses what users actually run.
     strategy:
