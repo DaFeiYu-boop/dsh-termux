@@ -1,21 +1,27 @@
-name: alpha-check
+name: channels-check
 
 on:
   push:
   pull_request:
   workflow_dispatch:
   schedule:
-    # Every Monday 03:17 UTC — catch upstream alpha drift before users do.
+    # Every Monday 03:17 UTC — catch upstream drift before users do.
     - cron: '17 3 * * 1'
 
 concurrency:
-  group: alpha-${{ github.ref }}
+  group: channels-${{ github.ref }}-${{ matrix.channel }}
   cancel-in-progress: true
 
 jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # npm dist-tags diverge: measured 2026-12 alpha=0.3.0-alpha.1, next=0.3.0-rc.1,
+    # latest=0.2.2-rc.5. Testing only one channel misses what users actually run.
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [alpha, next]
     steps:
       - uses: actions/checkout@v4
 
@@ -23,16 +29,17 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Show the alpha we are about to test
+      - name: Show the channel we are about to test
         run: |
-          npm view @deepseek-ai/dsh@alpha version
+          npm view @deepseek-ai/dsh dist-tags
+          npm view @deepseek-ai/dsh@${{ matrix.channel }} version
           node --version
 
       - name: Shim unit tests
         run: node tests/shim.test.mjs
 
-      - name: Install the newest alpha (glibc path, same as Termux)
-        run: bash install.sh --dev --version alpha
+      - name: Install the channel (glibc path, same as Termux)
+        run: bash install.sh --dev --version ${{ matrix.channel }}
 
       - name: Launcher reports the installed version
         run: |
