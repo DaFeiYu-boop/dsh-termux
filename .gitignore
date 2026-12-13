@@ -2,3 +2,13 @@ node_modules/
 last-install.log
 *.log
 .DS_Store
+
+# 本机私料：令牌、隧道配置、证书 —— 都不该进仓库
+web-token
+*.token
+.env
+.env.*
+*.ini
+*.pem
+*.key
+*.crt
