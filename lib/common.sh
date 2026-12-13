@@ -63,6 +63,50 @@ npm_resolve_version() {
   printf '%s' "$out"
 }
 
+# Every npm dist-tag as "tag version" lines. Channels do NOT move together
+# (measured 2026-12: alpha=0.3.0-alpha.1, next=0.3.0-rc.1, latest=0.2.2-rc.5),
+# so callers must never assume "alpha" is the newest.
+npm_dist_tags() {
+  local cli
+  cli="$(npm_cli 2>/dev/null)" || return 1
+  local dns=()
+  [ -f "$DSH_TERMUX_ROOT/shim/android-dns.cjs" ] && dns=(--require "$DSH_TERMUX_ROOT/shim/android-dns.cjs")
+  "$DSH_TERMUX_ROOT/node/bin/node" ${dns[@]+"${dns[@]}"} "$cli" \
+    view @deepseek-ai/dsh dist-tags --json --registry "$DSH_NPM_REGISTRY" 2>/dev/null |
+    "$DSH_TERMUX_ROOT/node/bin/node" -e '
+let s = "";
+process.stdin.on("data", (d) => (s += d)).on("end", () => {
+  let t = {};
+  try { t = JSON.parse(s); } catch { return; }
+  for (const [k, v] of Object.entries(t)) process.stdout.write(`${k} ${v}\n`);
+});'
+}
+
+# Semantically newest dist-tag as "tag version" (semver order, not tag order).
+newest_release() {
+  local rows
+  rows="$(npm_dist_tags)" || return 1
+  [ -n "$rows" ] || return 1
+  printf '%s\n' "$rows" | "$DSH_TERMUX_ROOT/node/bin/node" -e '
+let s = "";
+process.stdin.on("data", (d) => (s += d)).on("end", () => {
+  const rank = (v) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-([a-z]+)\.?(\d+))?/i.exec(v) || [];
+    const pre = m[4] ? ({ alpha: 0, beta: 1, rc: 2 }[m[4].toLowerCase()] ?? 1) : 3;
+    return [Number(m[1] || 0), Number(m[2] || 0), Number(m[3] || 0), pre, Number(m[5] || 0)];
+  };
+  const cmp = (a, b) => {
+    const x = rank(a), y = rank(b);
+    for (let i = 0; i < 5; i++) if (x[i] !== y[i]) return x[i] - y[i];
+    return 0;
+  };
+  const rows = s.trim().split("\n").map((l) => l.split(" ")).filter((r) => r.length === 2);
+  if (!rows.length) return;
+  rows.sort((a, b) => cmp(b[1], a[1]));
+  process.stdout.write(`${rows[0][0]} ${rows[0][1]}`);
+});'
+}
+
 current_version() {
   if [ -L "$DSH_TERMUX_ROOT/current" ]; then
     basename "$(readlink "$DSH_TERMUX_ROOT/current")"
