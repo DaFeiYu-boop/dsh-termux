@@ -21,7 +21,7 @@
 - **CI 从只测 `alpha` 改为 `matrix: [alpha, next]`**：`concurrency` 放在 job 内
   （workflow 级拿不到 `matrix` 上下文），两个通道各自独立取消；workflow 名改为
   `channels-check`。两条通道首次运行均通过（含 doctor、附件路径、relay 403/200 断言）。
-- 验证记录：0.3.0-rc.1 真机（K80 Ultra / aarch64）安装、doctor 全绿、
+- 验证记录：0.3.0-rc.1 真机（aarch64）安装、doctor 全绿、
   插件层补丁重打后 56/56 applied。
 
 ## 0.1.0
