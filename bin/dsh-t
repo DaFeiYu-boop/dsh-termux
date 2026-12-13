@@ -2,7 +2,7 @@
 # dsh-t — control plane for dsh-termux-alpha.
 #
 #   dsh-t status              what is installed right now
-#   dsh-t update [tag|ver]    install a new dsh (default tag: alpha) and verify it
+#   dsh-t update [tag|ver]    install a new dsh (default: newest dist-tag) and verify it
 #   dsh-t rollback            go back to the previous version
 #   dsh-t use <version>       switch to an installed version
 #   dsh-t versions            list installed versions
@@ -31,15 +31,23 @@ usage() {
 }
 
 cmd_status() {
-  local cur
+  local cur tags newest
   cur="$(current_version || true)"
   printf '%s %s\n' "$APP_NAME" "$APP_VERSION"
   print_status
-  if [ -n "$cur" ]; then
-    local latest
-    latest="$(npm_resolve_version alpha || true)"
-    [ -n "$latest" ] && printf '  alpha   : %s%s\n' "$latest" \
-      "$([ "$latest" = "$cur" ] || printf ' (newer available — dsh-t update')"
+  tags="$(npm_dist_tags || true)"
+  if [ -n "$tags" ]; then
+    # alpha / next / latest move independently, so show every channel.
+    printf '  channels: %s\n' "$(printf '%s\n' "$tags" | awk '{printf "%s%s %s", (NR>1?" · ":""), $1, $2}')"
+    newest="$(newest_release || true)"
+    if [ -n "$newest" ]; then
+      printf '  newest  : %s\n' "$newest"
+      if [ -n "$cur" ] && [ "$cur" != "${newest##* }" ]; then
+        printf '            dsh-t update %s   (or: dsh-t update <version>)\n' "${newest%% *}"
+      fi
+    fi
+  else
+    warn "cannot reach the registry — channel info unavailable"
   fi
 }
 
@@ -99,7 +107,7 @@ prune_versions() {
 }
 
 cmd_update() {
-  local spec="alpha" want prev
+  local spec="auto" want prev picked
   while [ $# -gt 0 ]; do
     case "$1" in
       --tag) spec="${2:?--tag needs a value}"; shift 2 ;;
@@ -112,7 +120,15 @@ cmd_update() {
   done
   [ -x "$NODE_BIN" ] || die "runtime missing — run install.sh first"
   case "$spec" in
-    alpha|latest|next) want="$(npm_resolve_version "$spec")" || die "cannot resolve npm tag '$spec'" ;;
+    auto)
+      # Channels diverge (alpha can lag behind next), so resolve the newest
+      # dist-tag by semver instead of hardcoding one channel.
+      picked="$(newest_release || true)"
+      [ -n "$picked" ] || die "cannot resolve any npm dist-tag (check network / registry)"
+      log "auto → $picked"
+      want="${picked##* }"
+      ;;
+    alpha|beta|next|latest|rc) want="$(npm_resolve_version "$spec")" || die "cannot resolve npm tag '$spec'" ;;
     *) want="$spec" ;;
   esac
   prev="$(current_version || true)"
