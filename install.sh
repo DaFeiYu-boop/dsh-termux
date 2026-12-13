@@ -193,5 +193,5 @@ ok "done"
 print_status
 echo
 dim "  start:  dsh web        (or: dsh)"
-dim "  update: dsh-t update   (alpha → newest alpha)"
+dim "  update: dsh-t update   (picks the newest npm dist-tag: alpha/next/latest)"
 dim "  check:  dsh-t doctor"
