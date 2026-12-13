@@ -78,14 +78,19 @@ bash install.sh
 dsh web              # 启动 Web UI（自动经 relay 拉起浏览器）
 dsh                  # 普通 CLI
 dsh web --no-open    # 不拉浏览器，自己复制打印的 URL
-dsh-t status         # 当前版本 / 可用 alpha
-dsh-t update         # 升级到最新 alpha（装完自动 doctor，失败自动回滚）
-dsh-t update latest  # 跟 npm 的 latest 标签
-dsh-t update --tag=0.2.3-alpha.4
+dsh-t status         # 当前版本 + 各通道版本（alpha · next · latest）+ 该升哪个
+dsh-t update         # 升级到语义最新的通道（装完自动 doctor，失败自动回滚）
+dsh-t update next    # 指定通道：alpha / next / latest
+dsh-t update 0.3.0-rc.1   # 指定精确版本
 dsh-t rollback       # 回到上一个版本
 dsh-t versions       # 本地已装版本
 dsh-t doctor         # 自检（--quick 跳过 web 启动）
 ```
+
+**通道不一定同步前进。** 实测 2026-12：`alpha=0.3.0-alpha.1`、`next=0.3.0-rc.1`、
+`latest=0.2.2-rc.5` —— 三种标签各走各的，追 `alpha` 会停在旧的预发布版上。
+所以 `dsh-t update` 默认按 **semver 排序取最新**，`status` 会把三条通道都列出来；
+要锁死某条通道再显式写 `dsh-t update alpha|next|latest`。
 
 ### 固定 Web 令牌（可选）
 
