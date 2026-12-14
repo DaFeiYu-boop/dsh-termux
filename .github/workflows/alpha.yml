@@ -53,14 +53,14 @@ jobs:
 
       - name: Attachment publish path under simulated Android denial
         run: |
-          ROOT="$HOME/.local/share/dsh-termux-alpha"
+          ROOT="$HOME/.local/share/dsh-termux"
           DSH_TERMUX_DSH_ROOT="$(readlink -f "$ROOT/current")/node_modules" \
           DSH_TERMUX_SHIM_DENY_PREFIXES="$(node -p 'require("os").tmpdir()')" \
             node --require "$ROOT/shim/android-fs.cjs" tests/attachment.test.mjs
 
       - name: Cross-site fence still needs the relay (documents the invariant)
         run: |
-          ROOT="$HOME/.local/share/dsh-termux-alpha"
+          ROOT="$HOME/.local/share/dsh-termux"
           NODE="$ROOT/node/bin/node"
           BIN="$(readlink -f "$ROOT/current")/node_modules/@deepseek-ai/dsh/lib/bin.js"
           SHIM="$ROOT/shim/android-fs.cjs"
