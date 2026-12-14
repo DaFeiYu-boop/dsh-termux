@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
-# Shared helpers for dsh-termux-alpha.
+# Shared helpers for dsh-termux.
 # Sourced by install.sh and bin/dsh-t — never executed directly.
 
 set -euo pipefail
 
-APP_NAME="dsh-termux-alpha"
+APP_NAME="dsh-termux"
 APP_VERSION="$(tr -d '[:space:]' < "${ROOT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/VERSION" 2>/dev/null || echo dev)"
 NODE_PIN="$(tr -d '[:space:]' < "${ROOT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}/NODE_VERSION" 2>/dev/null || echo 24.23.0)"
 
-: "${DSH_TERMUX_ROOT:=$HOME/.local/share/dsh-termux-alpha}"
+# Prefer the new runtime name; keep an existing legacy install directory usable.
+_dsh_default_root="$HOME/.local/share/dsh-termux"
+if [ ! -d "$_dsh_default_root" ] && [ -d "$HOME/.local/share/dsh-termux-alpha" ] && [ ! -L "$HOME/.local/share/dsh-termux-alpha" ]; then
+  _dsh_default_root="$HOME/.local/share/dsh-termux-alpha"
+fi
+: "${DSH_TERMUX_ROOT:=$_dsh_default_root}"
+unset _dsh_default_root
 : "${DSH_NPM_REGISTRY:=https://registry.npmmirror.com}"
 : "${DSH_NODE_MIRROR:=https://npmmirror.com/mirrors/node}"
 : "${DSH_HOME:=${DSH_HOME:-$HOME/.dsh}}"
