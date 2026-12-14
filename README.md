@@ -1,4 +1,4 @@
-# dsh-termux-alpha
+# dsh-termux
 
 在 Android / Termux 上运行 **DeepSeek Harness（`@deepseek-ai/dsh`）最新的 alpha**，
 **不改 dsh 一行源码**，`dsh-t update` 一条命令换版本，失败自动回滚。
@@ -55,8 +55,8 @@
 
 ```sh
 pkg install -y git
-git clone https://github.com/DaFeiYu-boop/dsh-termux-alpha.git
-cd dsh-termux-alpha
+git clone https://github.com/DaFeiYu-boop/dsh-termux.git
+cd dsh-termux
 bash install.sh
 ```
 
