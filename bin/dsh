@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# dsh launcher for dsh-termux-alpha.
+# dsh launcher for dsh-termux.
 #
 # Runs the official glibc Node directly (its ELF interpreter was pointed at
 # Termux's glibc loader at install time), with the android-fs shim preloaded, so
