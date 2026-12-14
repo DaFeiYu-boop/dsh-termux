@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# dsh-termux-alpha installer.
+# dsh-termux installer.
 #
 #   bash install.sh                 # install the newest alpha and verify it
 #   bash install.sh --version latest
@@ -137,9 +137,14 @@ DSH_SKIP_DOCTOR=1 bash "$DSH_TERMUX_ROOT/bin/dsh-t" update "$WANT"
 # writable; a managed block keeps it idempotent across reinstalls.
 write_android_profile_patch() {
   local file="$DSH_HOME/profiles/web/cordis.patch.yml"
-  local begin="# >>> dsh-termux-alpha: android defaults (managed, replaced on install)"
-  local end="# <<< dsh-termux-alpha"
+  local begin="# >>> dsh-termux: android defaults (managed, replaced on install)"
+  local end="# <<< dsh-termux"
+  local legacy_begin="# >>> dsh-termux-alpha: android defaults (managed, replaced on install)"
+  local legacy_end="# <<< dsh-termux-alpha"
   mkdir -p "$(dirname "$file")"
+  if [ -f "$file" ] && grep -qF "$legacy_begin" "$file" 2>/dev/null; then
+    sed -i "\|^$legacy_begin|,\|^$legacy_end|d" "$file" 2>/dev/null || true
+  fi
   if [ -f "$file" ] && grep -qF "$begin" "$file" 2>/dev/null; then
     sed -i "\|^$begin|,\|^$end|d" "$file" 2>/dev/null || true
   fi
