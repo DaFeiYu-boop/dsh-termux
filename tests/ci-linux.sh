@@ -8,11 +8,11 @@ echo "== shim unit tests"
 node tests/shim.test.mjs
 
 echo "== install newest alpha (dev mode)"
-DSH_TERMUX_ROOT="${DSH_TERMUX_ROOT:-$HOME/.local/share/dsh-termux-alpha-ci}" \
+DSH_TERMUX_ROOT="${DSH_TERMUX_ROOT:-$HOME/.local/share/dsh-termux-ci}" \
 DSH_BIN_DIR="${DSH_BIN_DIR:-$HOME/.local/bin}" \
   bash install.sh --dev --version alpha
 
-ROOT="${DSH_TERMUX_ROOT:-$HOME/.local/share/dsh-termux-alpha-ci}"
+ROOT="${DSH_TERMUX_ROOT:-$HOME/.local/share/dsh-termux-ci}"
 BIN="${DSH_BIN_DIR:-$HOME/.local/bin}"
 
 echo "== version"
