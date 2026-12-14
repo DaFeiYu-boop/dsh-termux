@@ -7,7 +7,7 @@
  * makes the attachment home behave like app-private storage on Android.
  *
  * Usage (after install.sh):
- *   DSH_TERMUX_DSH_ROOT=~/.local/share/dsh-termux-alpha/current/node_modules \
+ *   DSH_TERMUX_DSH_ROOT=~/.local/share/dsh-termux/current/node_modules \
  *   DSH_TERMUX_SHIM_DENY_PREFIXES=$TMP \
  *   node --require .../shim/android-fs.cjs tests/attachment.test.mjs
  */
