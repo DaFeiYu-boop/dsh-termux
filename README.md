@@ -32,7 +32,7 @@
 | **所有域名解析失败** | glibc 只读 `/etc/resolv.conf`，Android 根本没有这个文件 | `shim/android-dns.cjs`：用 c-ares 按 `$PREFIX/etc/resolv.conf` 解析，A/AAAA 各一个通道 |
 | IPv6 路径被运营商黑洞 | 连得上但几 KB/s，apt 表现为 `Ign:` 重试 | 安装/doctor 探测一次，坏就优选 IPv4（`--dns-result-order=ipv4first`，仅偏好不是禁用） |
 
-**源码补丁数量：0。** 上游改什么都不会让锚点失效——因为我们根本没有锚点。
+**兼容性源码补丁数量：0**（可选的固定令牌补丁见下文）。上游改什么都不会让锚点失效——因为我们根本没有锚点。
 
 ---
 
@@ -55,7 +55,7 @@
 
 ```sh
 pkg install -y git
-git clone https://github.com/<you>/dsh-termux-alpha.git
+git clone https://github.com/DaFeiYu-boop/dsh-termux-alpha.git
 cd dsh-termux-alpha
 bash install.sh
 ```
@@ -97,7 +97,7 @@ dsh-t doctor         # 自检（--quick 跳过 web 启动）
 远端客户端经 SSH 隧道或反代直连实例时，要填启动链接里的 `?token=`。上游每次启动随机生成且没有配置项，所以：
 
 - `~/.dsh/web-token` 存在时，`dsh web` 的令牌固定为该值，重启不变；
-- 安装与 `dsh-t update` 会自动生成该文件，并给 `dsh-host-authentication-token` 打一个幂等补丁（**项目里唯一一处修改上游代码**；删除该文件即回到原生行为）；
+- 安装与 `dsh-t update` 会自动生成该文件，并给 `dsh-host-authentication-token` 打一个幂等补丁（**兼容性改动为 0；这处固定令牌补丁是唯一的可选上游代码补丁**；删除该文件即回到原生行为）；
 - 客户端只需填一次。
 
 ### 第三方补丁升级后要重放（dsh-purge 等）
@@ -161,7 +161,7 @@ dsh web --port 3081 --no-open    # 重启才加载新版本 + 新补丁
 | mashago/termux-dsh-native | glibc + LD_PRELOAD link shim + 2 个补丁 | 强，按版本号精确匹配，未测版本拒绝启动 |
 | lilyco-42 / cokelaoshi1 / w1ngy | Bionic + 就地字符串替换 | 弱，锚点漂移静默跳过 |
 | Vengisk / FunnelCakes | Bionic + 源码补丁 | 弱，补丁停在 rc.6 / rc.7 |
-| **本项目** | **glibc + JS shim + relay + 配置** | **源码补丁 0，升级只换版本目录** |
+| **本项目** | **glibc + JS shim + relay + 配置** | **兼容性源码补丁 0（令牌补丁可选），升级只换版本目录** |
 
 我们没有 invent 新原理：glibc 路线来自 ErEbusE/mashago 的实践，
 `link()` 用 interposer 而不是逐个改调用点来自 mashago 的 LD_PRELOAD 思路——
