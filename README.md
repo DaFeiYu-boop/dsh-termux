@@ -42,6 +42,7 @@
 |---|---|
 | 0.2.3-alpha.4 安装、启动 `dsh web`、token 303 → 同站 `/` 200 → SPA 加载 | ✅ 已在 aarch64 glibc Linux（本机 + CI 同款步骤）跑通 |
 | 0.3.0-rc.1 同上（真机 aarch64），doctor 全绿 | ✅ 实测；插件层补丁重打后 56/56 applied |
+| 0.3.0-rc.2 同上（真机 aarch64），doctor 全绿 | ✅ 实测；dsh-purge 1.7.33 下 52/73 applied（3 drifted + 3 skipped 等插件适配 rc.2） |
 | 附件发布（link 拒绝 + 祖先目录 fsync 拒绝，模拟 SELinux） | ✅ 真实走 `dsh-attachment-local` 的 `saveImageFile` |
 | `link()` 回退、EEXIST、回调/同步/ESM 三种调用形态 | ✅ 6 个单测 |
 | HMR（依赖 node-addon-require-builtin） | ✅ 默认 web profile 带 hmr 启动成功（glibc 预编译存在，**不需要** `--expose-internals`） |
@@ -69,6 +70,9 @@ bash install.sh
 5. 跑一遍 doctor（会真的启动一次 `dsh web` 验证）
 
 要求：**arm64**、Android 8+、F-Droid 版 Termux、首次安装约 250 MB 磁盘。
+
+默认运行目录：`~/.local/share/dsh-termux`。如果已有旧版目录
+`~/.local/share/dsh-termux-alpha`，脚本会自动沿用旧目录，不破坏现有安装。
 
 ---
 
