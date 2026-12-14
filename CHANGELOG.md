@@ -1,5 +1,16 @@
 # 变更记录
 
+## 0.1.2 — 2026-12-14
+
+### 变更
+
+- 仓库更名为 `DaFeiYu-boop/dsh-termux`，显示名与默认运行目录统一为 **dsh-termux**
+  （`~/.local/share/dsh-termux`）；旧目录 `~/.local/share/dsh-termux-alpha` 若已存在则继续沿用。
+- `install.sh` 的 profile 托管标记改为 `# >>> dsh-termux: ...`，并自动清理旧标记块。
+- 文档、测试与 CI 路径同步更新。
+- 验证记录：0.3.0-rc.2 真机（aarch64）升级、doctor 全绿；dsh-purge 1.7.33 下
+  52/73 applied、0 待清洗（3 drifted + 3 skipped，等插件适配 rc.2）。
+
 ## 0.1.1 — 2026-12-13
 
 ### 修复
