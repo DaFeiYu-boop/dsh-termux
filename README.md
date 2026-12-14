@@ -111,7 +111,7 @@ dsh-t doctor         # 自检（--quick 跳过 web 启动）
 ```sh
 dsh-t update
 # 插件在运行态的宿主里跑，或显式指定新版本目录（升级后当前进程还压在旧目录上）：
-DSH_BASE="$HOME/.local/share/dsh-termux-alpha/versions/<新版本>/node_modules/@deepseek-ai" \
+DSH_BASE="$HOME/.local/share/dsh-termux/versions/<新版本>/node_modules/@deepseek-ai" \
   dsh-purge --apply
 dsh web --port 3081 --no-open    # 重启才加载新版本 + 新补丁
 ```
