@@ -8,7 +8,7 @@
 # idempotent patch to the installed package plus DSH_WEB_TOKEN, which bin/dsh
 # exports.
 #
-# This is the only place dsh-termux-alpha edits installed upstream code, and it
+# This is the only place dsh-termux edits installed upstream code, and it
 # is opt-in: without $DSH_HOME/web-token nothing changes.
 
 web_token_file() {
