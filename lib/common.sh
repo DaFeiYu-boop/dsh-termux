@@ -15,7 +15,9 @@ if [ ! -d "$_dsh_default_root" ] && [ -d "$HOME/.local/share/dsh-termux-alpha" ]
 fi
 : "${DSH_TERMUX_ROOT:=$_dsh_default_root}"
 unset _dsh_default_root
-: "${DSH_NPM_REGISTRY:=https://registry.npmmirror.com}"
+# 华为镜像实测比 npmmirror 快；慢时可用
+# DSH_NPM_REGISTRY=https://registry.npmmirror.com 搭配 mihomo 7890 回退。
+: "${DSH_NPM_REGISTRY:=https://repo.huaweicloud.com/repository/npm}"
 : "${DSH_NODE_MIRROR:=https://npmmirror.com/mirrors/node}"
 : "${DSH_HOME:=${DSH_HOME:-$HOME/.dsh}}"
 : "${DSH_PERMISSION_MODE:=danger-full-access}"
