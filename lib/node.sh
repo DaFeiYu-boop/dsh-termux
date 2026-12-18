@@ -18,6 +18,18 @@ node_major() {
   "$1" --version 2>/dev/null | sed 's/^v//; s/\..*//'
 }
 
+# Temp paths owned by ensure_node. The EXIT trap below also runs when a
+# download/checksum/patchelf step dies, so a failed install never leaves a
+# ~200 MB unpacked Node tree behind.
+DSH_NODE_TMP=""
+DSH_NODE_SHASUMS=""
+_dsh_node_cleanup() {
+  [ -n "${DSH_NODE_TMP:-}" ] && rm -rf -- "$DSH_NODE_TMP" || true
+  [ -n "${DSH_NODE_SHASUMS:-}" ] && rm -f -- "$DSH_NODE_SHASUMS" || true
+  DSH_NODE_TMP=""
+  DSH_NODE_SHASUMS=""
+}
+
 # ensure_node: guarantee $DSH_TERMUX_ROOT/node/bin/node runs.
 ensure_node() {
   local dest="$DSH_TERMUX_ROOT/node"
@@ -46,7 +58,12 @@ ensure_node() {
 
   url="$DSH_NODE_MIRROR/v$NODE_PIN/node-v$NODE_PIN-linux-arm64.tar.xz"
   shasums="$(mktemp)"
+  DSH_NODE_SHASUMS="$shasums"
+  trap '_dsh_node_cleanup' EXIT
+  trap '_dsh_node_cleanup; exit 130' INT
+  trap '_dsh_node_cleanup; exit 143' TERM
   tmp="$(mktemp -d "${TMPDIR:-$(termux_prefix)/tmp}/dsh-node.XXXXXX")"
+  DSH_NODE_TMP="$tmp"
   log "Downloading Node $NODE_PIN (glibc, linux-arm64)"
   dim "    $url"
   fetch "$DSH_NODE_MIRROR/v$NODE_PIN/SHASUMS256.txt" > "$shasums" || die "cannot fetch Node checksums"
@@ -74,7 +91,10 @@ ensure_node() {
   mv "$tmp/node" "$dest.new"
   rm -rf "$dest"
   mv "$dest.new" "$dest"
-  rm -rf "$tmp" "$shasums"
+  rm -rf -- "$tmp" "$shasums"
+  DSH_NODE_TMP=""
+  DSH_NODE_SHASUMS=""
+  trap - EXIT INT TERM
   ok "node $( "$dest/bin/node" --version ) installed"
 }
 
