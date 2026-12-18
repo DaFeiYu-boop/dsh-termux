@@ -3,9 +3,13 @@
 #
 #   dsh-t status              what is installed right now
 #   dsh-t update [tag|ver]    install a new dsh (default: newest dist-tag) and verify it
+#     --restart               after success, run the web restart hook
+#     --keep-prev N           keep N previous version trees (default 1, 0 = none)
 #   dsh-t rollback            go back to the previous version
 #   dsh-t use <version>       switch to an installed version
 #   dsh-t versions            list installed versions
+#   dsh-t gc [--versions|--cache|--tmp]
+#                             clean old versions, npm cache, stale temp dirs
 #   dsh-t doctor [--full]     self-check the runtime
 #   dsh-t path                print runtime paths
 #   dsh-t net                 re-probe IPv4/IPv6 and record the choice
@@ -26,8 +30,19 @@ export DSH_TERMUX_ROOT="${DSH_TERMUX_ROOT:-$ROOT_DIR}"
 VERSIONS_DIR="$DSH_TERMUX_ROOT/versions"
 NODE_BIN="$DSH_TERMUX_ROOT/node/bin/node"
 
+INSTALL_TMP=""
+cleanup_install_tmp() {
+  if [ -n "${INSTALL_TMP:-}" ] && [ -e "$INSTALL_TMP" ]; then
+    rm -rf -- "$INSTALL_TMP" || true
+  fi
+  INSTALL_TMP=""
+}
+trap 'cleanup_install_tmp' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 usage() {
-  sed -n '3,13p' "$SELF" | sed 's/^# \{0,1\}//'
+  sed -n '3,14p' "$SELF" | sed 's/^# \{0,1\}//'
 }
 
 cmd_status() {
@@ -54,7 +69,7 @@ cmd_status() {
 install_version() {
   local ver="$1" dir tmp
   dir="$(version_dir "$ver")"
-  if [ -f "$dir/node_modules/@deepseek-ai/dsh/package.json" ]; then
+  if version_present "$ver"; then
     ok "dsh $ver already installed"
     return 0
   fi
@@ -62,6 +77,7 @@ install_version() {
   tmp="$VERSIONS_DIR/.tmp-$ver"
   rm -rf "$tmp"
   mkdir -p "$tmp"
+  INSTALL_TMP="$tmp"
   log "Installing @deepseek-ai/dsh@$ver (prebuilt natives, no compilation)"
   if ! npm_run install --prefix "$tmp" --ignore-scripts --no-audit --no-fund \
       "@deepseek-ai/dsh@$ver" >>"$DSH_TERMUX_ROOT/last-install.log" 2>&1; then
@@ -79,7 +95,14 @@ install_version() {
   fi
   rm -rf "$dir"
   mv "$tmp" "$dir"
+  INSTALL_TMP=""
   ok "dsh $got installed"
+}
+
+version_present() {
+  local dir
+  dir="$(version_dir "$1")"
+  [ -f "$dir/node_modules/@deepseek-ai/dsh/package.json" ]
 }
 
 switch_to() {
@@ -92,32 +115,143 @@ switch_to() {
 }
 
 prune_versions() {
-  local cur keep=("$@") d name
+  local cur keep_count="${DSH_KEEP_VERSIONS:-1}" d name listed=0 k
+  local -a keep=()
+  case "$keep_count" in ''|*[!0-9]*) keep_count=1 ;; esac
   cur="$(current_version || true)"
-  for d in "$VERSIONS_DIR"/*; do
+
+  # Explicit keeps win first (callers pass the previous version), then the
+  # newest remaining trees up to the configured total.
+  if [ "$keep_count" -gt 0 ]; then
+    for name in "$@"; do
+      [ -n "$name" ] || continue
+      [ "$name" = "$cur" ] && continue
+      [ -d "$VERSIONS_DIR/$name" ] || continue
+      listed=0
+      for k in ${keep[@]+"${keep[@]}"}; do [ "$k" = "$name" ] && listed=1; done
+      [ "$listed" = "1" ] && continue
+      keep+=("$name")
+      [ "${#keep[@]}" -ge "$keep_count" ] && break
+    done
+  fi
+  if [ "${#keep[@]}" -lt "$keep_count" ]; then
+    local candidates
+    candidates="$(ls -1t "$VERSIONS_DIR" 2>/dev/null || true)"
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      case "$name" in .tmp-*) continue ;; esac
+      [ "$name" = "$cur" ] && continue
+      [ -d "$VERSIONS_DIR/$name" ] || continue
+      listed=0
+      for k in ${keep[@]+"${keep[@]}"}; do [ "$k" = "$name" ] && listed=1; done
+      [ "$listed" = "1" ] && continue
+      keep+=("$name")
+      [ "${#keep[@]}" -ge "$keep_count" ] && break
+    done <<< "$candidates"
+  fi
+
+  # Hidden .tmp-* trees are not matched by the plain glob, so name them too.
+  for d in "$VERSIONS_DIR"/* "$VERSIONS_DIR"/.tmp-*; do
     [ -d "$d" ] || continue
     name="$(basename "$d")"
-    case "$name" in .tmp-*) rm -rf "$d"; continue;; esac
+    case "$name" in .tmp-*) rm -rf -- "$d"; continue;; esac
     [ "$name" = "$cur" ] && continue
-    local listed=0
-    for k in "${keep[@]}"; do [ "$k" = "$name" ] && listed=1; done
+    listed=0
+    for k in ${keep[@]+"${keep[@]}"}; do [ "$k" = "$name" ] && listed=1; done
     [ "$listed" = "1" ] && continue
-    rm -rf "$d"
+    rm -rf -- "$d"
   done
 }
 
+check_update_space() {
+  local want="$1" need_mb="${DSH_UPDATE_MIN_FREE_MB:-1536}" avail_kb avail_mb
+  version_present "$want" && return 0
+  case "$need_mb" in ''|*[!0-9]*) need_mb=1536 ;; esac
+  avail_kb="$(df -Pk "$DSH_TERMUX_ROOT" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
+  [ -n "$avail_kb" ] || return 0
+  avail_mb=$((avail_kb / 1024))
+  if [ "$avail_mb" -lt "$need_mb" ]; then
+    die "not enough free space for dsh $want: need ~${need_mb} MB, have ~${avail_mb} MB"
+  fi
+}
+
+npm_cache_dir() {
+  printf '%s/.npm/_cacache' "$HOME"
+}
+
+npm_cache_mb() {
+  local dir; dir="$(npm_cache_dir)"
+  if [ ! -d "$dir" ]; then
+    printf '0'
+    return 0
+  fi
+  du -sm -- "$dir" 2>/dev/null | awk '{print $1; exit}'
+}
+
+clean_npm_cache() {
+  local dir mb; dir="$(npm_cache_dir)"
+  [ -d "$dir" ] || return 0
+  mb="$(npm_cache_mb)"
+  if rm -rf -- "$dir"; then
+    ok "npm cache cleared (~${mb:-0} MB)"
+  else
+    warn "could not clear npm cache: $dir"
+    return 1
+  fi
+}
+
+maybe_clean_npm_cache() {
+  local max_mb="${DSH_NPM_CACHE_MAX_MB:-1024}" mb
+  case "$max_mb" in ''|*[!0-9]*) max_mb=1024 ;; esac
+  [ "$max_mb" -gt 0 ] || return 0
+  mb="$(npm_cache_mb)"
+  [ -n "$mb" ] || mb=0
+  if [ "$mb" -ge "$max_mb" ]; then
+    log "npm cache is ${mb} MB (limit ${max_mb} MB) — clearing"
+    clean_npm_cache || true
+  fi
+}
+
+clean_tmp_dirs() {
+  local tmp="${TMPDIR:-$(termux_prefix)/tmp}"
+  [ -d "$tmp" ] || return 0
+  find "$tmp" -maxdepth 1 -type d \
+    \( -name 'dsh-node.*' -o -name 'org.chromium.Chromium.*' -o -name 'browse-profile-*' \) \
+    -mtime +7 -exec rm -rf -- {} \; 2>/dev/null || true
+  ok "stale temp dirs older than 7 days cleaned"
+}
+
+schedule_restart() {
+  local script="${DSH_RESTART_SCRIPT:-$HOME/dsh-tools/restart-web.sh}"
+  if [ ! -x "$script" ]; then
+    warn "--restart requested but restart hook is not executable: $script"
+    warn "set DSH_RESTART_SCRIPT or restart dsh web manually"
+    return 1
+  fi
+  setsid "$script" >/dev/null 2>&1 < /dev/null &
+  ok "web restart armed: $script (runs in background)"
+}
+
 cmd_update() {
-  local spec="auto" want prev picked
+  local spec="auto" want prev picked restart=0 keep_prev="${DSH_KEEP_VERSIONS:-1}"
+  local has_purge=0 prof restart_armed=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --tag) spec="${2:?--tag needs a value}"; shift 2 ;;
       --tag=*) spec="${1#*=}"; shift ;;
+      --restart) restart=1; shift ;;
+      --no-restart) restart=0; shift ;;
+      --keep-prev) keep_prev="${2:?--keep-prev needs a value}"; shift 2 ;;
+      --keep-prev=*) keep_prev="${1#*=}"; shift ;;
       -y|--yes) shift ;;
       -h|--help) usage; exit 0 ;;
       -*) die "unknown option: $1" ;;
       *) spec="$1"; shift ;;
     esac
   done
+  case "$keep_prev" in
+    ''|*[!0-9]*) die "--keep-prev / DSH_KEEP_VERSIONS must be a non-negative integer" ;;
+  esac
   [ -x "$NODE_BIN" ] || die "runtime missing — run install.sh first"
   case "$spec" in
     auto)
@@ -133,30 +267,87 @@ cmd_update() {
   esac
   prev="$(current_version || true)"
   log "Target: dsh $want (current: ${prev:-none})"
+  for prof in "$DSH_HOME"/profiles/*/node_modules/dsh-purge-community; do
+    [ -d "$prof" ] || continue
+    has_purge=1
+    break
+  done
+  check_update_space "$want"
   install_version "$want" || die "install failed"
   switch_to "$want"
   ensure_web_token || true
   apply_token_patch || true
   if [ "${DSH_SKIP_DOCTOR:-0}" = "1" ]; then
-    prune_versions "$prev" "$want"
-    ok "dsh $want installed (doctor deferred)"
-    return 0
-  fi
-  # Same preloads the launcher uses: without the DNS shim the doctor's own
-  # dns.lookup probe always fails with EAI_AGAIN on Android, which would roll
-  # back a perfectly good install.
-  local preload=(--require "$ROOT_DIR/shim/android-fs.cjs")
-  [ -f "$ROOT_DIR/shim/android-dns.cjs" ] && preload+=(--require "$ROOT_DIR/shim/android-dns.cjs")
-  if ! "$NODE_BIN" "${preload[@]}" "$ROOT_DIR/scripts/doctor.mjs" --quick --quiet; then
-    warn "post-update check failed"
-    if [ -n "$prev" ]; then
-      warn "rolling back to $prev"
-      switch_to "$prev"
+    DSH_KEEP_VERSIONS="$keep_prev" prune_versions "$prev"
+    maybe_clean_npm_cache
+    if [ "$restart" = "1" ] && [ "$has_purge" = "1" ]; then
+      warn "检测到 dsh-purge：已跳过自动重启，先 apply 补丁再手动重启"
+    elif [ "$restart" = "1" ]; then
+      if schedule_restart; then restart_armed=1; fi
     fi
-    return 1
+    if [ "$restart_armed" = "1" ]; then
+      ok "dsh $want installed (doctor deferred) — web restart scheduled"
+    else
+      ok "dsh $want installed (doctor deferred) — restart dsh web to start using it"
+    fi
+  else
+    # Same preloads the launcher uses: without the DNS shim the doctor's own
+    # dns.lookup probe always fails with EAI_AGAIN on Android, which would roll
+    # back a perfectly good install.
+    local preload=(--require "$ROOT_DIR/shim/android-fs.cjs")
+    [ -f "$ROOT_DIR/shim/android-dns.cjs" ] && preload+=(--require "$ROOT_DIR/shim/android-dns.cjs")
+    if ! "$NODE_BIN" "${preload[@]}" "$ROOT_DIR/scripts/doctor.mjs" --quick --quiet; then
+      warn "post-update check failed"
+      if [ -n "$prev" ]; then
+        warn "rolling back to $prev"
+        switch_to "$prev"
+      fi
+      return 1
+    fi
+    DSH_KEEP_VERSIONS="$keep_prev" prune_versions "$prev"
+    maybe_clean_npm_cache
+    if [ "$restart" = "1" ] && [ "$has_purge" = "1" ]; then
+      warn "检测到 dsh-purge：已跳过自动重启，先 apply 补丁再手动重启"
+    elif [ "$restart" = "1" ]; then
+      if schedule_restart; then restart_armed=1; fi
+    fi
+    if [ "$restart_armed" = "1" ]; then
+      ok "dsh $want installed — web restart scheduled"
+    else
+      ok "dsh $want installed — restart dsh web to start using it"
+    fi
   fi
-  prune_versions "$prev" "$want"
-  ok "dsh $want is live — run: dsh web"
+  # 插件层补丁（dsh-purge 等）打在旧版本目录里，换版本不会跟过来：检测到就提醒。
+  if [ "$has_purge" = "1" ]; then
+    warn "检测到 dsh-purge：新版本目录未打补丁，启动前请重新 apply（如 dsh-purge --apply）"
+  fi
+}
+
+cmd_gc() {
+  local do_cache=0 do_tmp=0 do_versions=0 any=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --cache) do_cache=1; any=1; shift ;;
+      --tmp) do_tmp=1; any=1; shift ;;
+      --versions) do_versions=1; any=1; shift ;;
+      --all) do_cache=1; do_tmp=1; do_versions=1; any=1; shift ;;
+      -h|--help) usage; exit 0 ;;
+      *) die "unknown option: $1" ;;
+    esac
+  done
+  if [ "$any" = "0" ]; then
+    do_cache=1; do_tmp=1; do_versions=1
+  fi
+  if [ "$do_versions" = "1" ]; then
+    prune_versions
+  fi
+  if [ "$do_cache" = "1" ]; then
+    clean_npm_cache || true
+  fi
+  if [ "$do_tmp" = "1" ]; then
+    clean_tmp_dirs
+  fi
+  ok "gc finished"
 }
 
 cmd_rollback() {
@@ -209,6 +400,7 @@ case "${1:-status}" in
   rollback) cmd_rollback ;;
   use) shift; switch_to "${1:?usage: dsh-t use <version>}" ;;
   versions|list) cmd_versions ;;
+  gc) shift; cmd_gc "$@" ;;
   doctor) shift; cmd_doctor "$@" ;;
   net) detect_network; cat "$DSH_TERMUX_ROOT/$NET_CONF_NAME" 2>/dev/null ;;
   path) cmd_path ;;
