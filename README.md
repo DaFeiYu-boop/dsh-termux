@@ -88,6 +88,9 @@ dsh-t status         # 当前版本 + 各通道版本（alpha · next · latest�
 dsh-t update         # 升级到语义最新的通道（装完自动 doctor，失败自动回滚）
 dsh-t update next    # 指定通道：alpha / next / latest
 dsh-t update 0.3.0-rc.1   # 指定精确版本
+dsh-t update --restart     # 升级成功后调用本机重启钩子
+dsh-t update --keep-prev 0 # 只保留当前版本（默认保留 1 个回滚位）
+dsh-t gc             # 清理旧版本、npm 缓存和 7 天前的临时目录
 dsh-t rollback       # 回到上一个版本
 dsh-t versions       # 本地已装版本
 dsh-t doctor         # 自检（--quick 跳过 web 启动）
@@ -106,13 +109,39 @@ dsh-t doctor         # 自检（--quick 跳过 web 启动）
 - 安装与 `dsh-t update` 会自动生成该文件，并给 `dsh-host-authentication-token` 打一个幂等补丁（**兼容性改动为 0；这处固定令牌补丁是唯一的可选上游代码补丁**；删除该文件即回到原生行为）；
 - 客户端只需填一次。
 
+### 第三方补丁升级后要重放（dsh-purge 等）
+
+本项目自己零源码补丁，但插件层补丁（最常见的是 dsh-purge）改的是
+`versions/<版本>/node_modules/@deepseek-ai/*/lib/*.js`。`dsh-t update` 会切到一个
+**全新的版本目录**，这些补丁不会跟过去；检测到 profile 里装有
+`dsh-purge-community` 时会打印提醒，并跳过 `--restart` 的自动重启。
+
+```sh
+dsh-t update
+DSH_BASE="$HOME/.local/share/dsh-termux/versions/<新版本>/node_modules/@deepseek-ai" \
+  dsh-purge --apply
+setsid ~/dsh-tools/restart-web.sh &   # 没有 dsh-purge 时可直接用 --restart
+```
+
+补丁状态要按版本对齐看：同一个插件版本，宿主 dsh 差一个版本就可能让部分锚点
+`drifted`/`skipped`。先升 dsh 再判断是不是插件的问题。
+
 ### 升级时的注意点
 
 `shim/` 和 relay 在共享层，不受版本升级影响。
 
-- **`DSH_SKIP_DOCTOR=1` 会顺带清掉回滚位**：这时 `prev == want`，`prune_versions` 会把除当前外的
-  版本目录全删。需要回滚位时用 `dsh-t update <旧版本>` 装回来，或手动 `npm install --prefix
-  versions/<ver> @deepseek-ai/dsh@<ver> --ignore-scripts`（后者别切 `current`）。
+- **回滚位**：默认保留当前版本 + 上一版（`DSH_KEEP_VERSIONS=1`）；
+  `--keep-prev 0` 可只留当前版本，需要时可用 `dsh-t update <旧版本>` 或
+  `npm install --prefix versions/<ver> @deepseek-ai/dsh@<ver> --ignore-scripts` 装回来（后者别切 `current`）。
+- **失败不留垃圾**：Node 下载或 dsh 安装中断时会清掉临时目录；
+  `dsh-t gc` 可手动清理残留 `.tmp-*`、超出保留数的旧版本、npm 缓存和 7 天前的临时目录。
+- **npm 缓存**：升级成功后若缓存超过 `DSH_NPM_CACHE_MAX_MB`（默认 1024 MB）自动清掉；设为 `0` 关闭。
+- **空间预检**：升级前检查剩余空间，默认至少需要 `DSH_UPDATE_MIN_FREE_MB=1536` MB。
+- **重启**：`dsh-t update --restart` 成功后调用 `DSH_RESTART_SCRIPT`（默认
+  `~/dsh-tools/restart-web.sh`）；钩子负责延时停止旧实例并启动新实例，所以 `dsh-t` 可以先退出。
+- **插件补丁**：profile 里装有 `dsh-purge-community` 时，`--restart` 会自动跳过并提示先重放补丁，
+  避免在补丁应用前重启；`dsh-t update` 始终会打印这个提醒。
+- **`DSH_SKIP_DOCTOR=1`** 只跳过 doctor，仍按保留策略清理旧版本；跳过自检时请自行承担风险。
 
 升到新 alpha 的典型流程：`dsh-t update` → 通过 doctor → 完成。
 上游如果改了行为导致 doctor 失败，会自动切回旧版本，**不会把你留在半坏的状态**。
