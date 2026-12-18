@@ -1,5 +1,19 @@
 # 变更记录
 
+## Unreleased
+
+### 变更
+
+- `dsh-t update` 支持 `--restart`：自检通过后调用 `DSH_RESTART_SCRIPT`（默认
+  `~/dsh-tools/restart-web.sh`）延时重启本机 web，不再需要升级完再手动敲重启命令。
+- `dsh-t update` 支持 `--keep-prev N`；`DSH_KEEP_VERSIONS` 现在真正控制旧版本保留数
+  （默认保留 1 个回滚位，`0` 为不保留）。
+- 新增 `dsh-t gc [--versions|--cache|--tmp]`：清理旧版本、npm 缓存和超过 7 天的临时目录。
+- 升级成功后 npm 缓存超过 `DSH_NPM_CACHE_MAX_MB`（默认 1024 MB）会自动清理；
+  升级前检查剩余空间（`DSH_UPDATE_MIN_FREE_MB`，默认 1536 MB）。
+- 升级失败或中断时会清理 Node 下载与 `.tmp-*` 安装残留；`dsh-t update` 也会提示
+  dsh-purge 等需要重放的插件补丁，检测到 `dsh-purge-community` 时 `--restart` 会跳过自动重启。
+
 ## 0.1.2 — 2026-12-14
 
 ### 变更
