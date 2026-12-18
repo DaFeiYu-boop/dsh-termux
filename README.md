@@ -41,9 +41,9 @@
 | 环节 | 状态 |
 |---|---|
 | 0.2.3-alpha.4 安装、启动 `dsh web`、token 303 → 同站 `/` 200 → SPA 加载 | ✅ 已在 aarch64 glibc Linux（本机 + CI 同款步骤）跑通 |
-| 0.3.0-rc.1 同上（真机 aarch64），doctor 全绿 | ✅ 实测；插件层补丁重打后 56/56 applied |
-| 0.3.0-rc.2 同上（真机 aarch64），doctor 全绿 | ✅ 实测；dsh-purge 1.7.33 下 52/73 applied（3 drifted + 3 skipped 等插件适配 rc.2） |
-| 0.3.0-rc.3 同上（真机 aarch64），doctor 全绿 | ✅ 实测（2026-12-17）；dsh-purge 1.8.12 下 56/56 applied |
+| 0.3.0-rc.1 同上（真机 aarch64），doctor 全绿 | ✅ 实测 |
+| 0.3.0-rc.2 同上（真机 aarch64），doctor 全绿 | ✅ 实测 |
+| 0.3.0-rc.3 同上（真机 aarch64），doctor 全绿 | ✅ 实测（2026-12-17） |
 | 附件发布（link 拒绝 + 祖先目录 fsync 拒绝，模拟 SELinux） | ✅ 真实走 `dsh-attachment-local` 的 `saveImageFile` |
 | `link()` 回退、EEXIST、回调/同步/ESM 三种调用形态 | ✅ 6 个单测 |
 | HMR（依赖 node-addon-require-builtin） | ✅ 默认 web profile 带 hmr 启动成功（glibc 预编译存在，**不需要** `--expose-internals`） |
@@ -106,30 +106,10 @@ dsh-t doctor         # 自检（--quick 跳过 web 启动）
 - 安装与 `dsh-t update` 会自动生成该文件，并给 `dsh-host-authentication-token` 打一个幂等补丁（**兼容性改动为 0；这处固定令牌补丁是唯一的可选上游代码补丁**；删除该文件即回到原生行为）；
 - 客户端只需填一次。
 
-### 第三方补丁升级后要重放（dsh-purge 等）
+### 升级时的注意点
 
-本项目自己零源码补丁，但插件层补丁（最常见的是 dsh-purge）改的是
-`versions/<版本>/node_modules/@deepseek-ai/*/lib/*.js`。`dsh-t update` 会切到一个
-**全新的版本目录**，这些补丁不会跟过去。
-
-升级后照这个顺序补：
-
-```sh
-dsh-t update
-# 插件在运行态的宿主里跑，或显式指定新版本目录（升级后当前进程还压在旧目录上）：
-DSH_BASE="$HOME/.local/share/dsh-termux/versions/<新版本>/node_modules/@deepseek-ai" \
-  dsh-purge --apply
-dsh web --port 3081 --no-open    # 重启才加载新版本 + 新补丁
-```
-
-`dsh-t update` 检测到 profile 里装了 `dsh-purge-community` 时会打印提醒。
 `shim/` 和 relay 在共享层，不受版本升级影响。
 
-两个容易踩的点：
-
-- **插件补丁的状态要按版本对齐看**：同一个插件版本，宿主 dsh 差一个版本就会让部分锚点
-  `drifted`/`skipped`（例如 0.3.0-alpha.1 上 #55/#58/#87/#88 漂移，0.3.0-rc.1 上全部 applied）。
-  先升 dsh 再判断是不是插件的问题。
 - **`DSH_SKIP_DOCTOR=1` 会顺带清掉回滚位**：这时 `prev == want`，`prune_versions` 会把除当前外的
   版本目录全删。需要回滚位时用 `dsh-t update <旧版本>` 装回来，或手动 `npm install --prefix
   versions/<ver> @deepseek-ai/dsh@<ver> --ignore-scripts`（后者别切 `current`）。
