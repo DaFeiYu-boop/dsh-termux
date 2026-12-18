@@ -23,6 +23,13 @@ unset _dsh_default_root
 : "${DSH_PERMISSION_MODE:=danger-full-access}"
 # Each dsh tree is ~800 MB, so keep the previous version for rollback and no more.
 : "${DSH_KEEP_VERSIONS:=1}"
+# Clear npm's download cache after a successful update once it grows past this
+# many MB; set 0 to never clear it automatically.
+: "${DSH_NPM_CACHE_MAX_MB:=1024}"
+# Refuse to start an update with less free space than this (MB).
+: "${DSH_UPDATE_MIN_FREE_MB:=1536}"
+# Hook used by `dsh-t update --restart`; it must detach itself (sleep/setsid/kill/start).
+: "${DSH_RESTART_SCRIPT:=$HOME/dsh-tools/restart-web.sh}"
 
 if [ -t 1 ]; then
   C_RED=$'\033[31m'; C_GRN=$'\033[32m'; C_YEL=$'\033[33m'
